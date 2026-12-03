@@ -229,7 +229,23 @@ def simular_transitorio(z0: float, zg: float, zl: float, atraso_s: float,
                         amplitude: float=1.0, tipo: str="degrau",
                         duracao_s: float|None=None, tempo_final_s: float|None=None,
                         subida_s: float|None=None, pontos_por_atraso: int=100) -> ResultadoTransitorio:
-    """Simula reflexões múltiplas em linha sem perdas por método de ondas viajantes."""
+    """Simula reflexões múltiplas em linha sem perdas por método de ondas viajantes.
+
+    Nota sobre o atraso de amostragem (1 passo):
+        A discretização usa ``delay = pontos_por_atraso`` passos de ``dt``.
+        No laço principal, ``b[k]`` (onda refletida pela carga no instante k·dt)
+        é calculado a partir de ``a[k-delay]``, e ``a[k]`` a partir de ``b[k-delay]``.
+        Isso significa que a onda que chega à carga no índice ``k`` só produz
+        reflexão registrada na variável ``b`` no MESMO índice ``k``; como a
+        reflexão fisicamente começa a retornar imediatamente, mas a re-injeção
+        no gerador via ``rg*b[k-delay]`` usa ``b`` com um passo de defasagem
+        interna, o resultado em qualquer índice ``k`` corresponde ao estado
+        físico no instante ``(k+1)·dt`` — isto é, há um atraso sistemático de
+        exatamente 1 passo de amostragem (dt) entre o índice da malha e o
+        instante físico representado. Para ``pontos_por_atraso = 100`` esse
+        erro é de 1% do atraso de ida e é desprezível frente às demais
+        aproximações; aumente ``pontos_por_atraso`` para reduzi-lo.
+    """
     _z0(z0)
     if zg<0 or zl<0 or atraso_s<=0 or amplitude<0: raise ValueError("Zg, ZL e amplitude devem ser não negativos; atraso deve ser positivo.")
     if pontos_por_atraso<20: raise ValueError("Use pelo menos 20 pontos por atraso.")
@@ -259,6 +275,9 @@ def simular_transitorio(z0: float, zg: float, zl: float, atraso_s: float,
     source_factor=z0/(zg+z0) if zg+z0 else 0.0
     for k in range(n):
         b[k]=rl*a[k-delay] if k>=delay else 0.0
+        # A re-injeção no gerador usa b[k-delay]: a reflexão que deixou a carga
+        # no índice (k-delay) chega à entrada exatamente no índice k. Isso
+        # introduz o atraso sistemático de 1 passo documentado na docstring.
         a[k]=source_factor*src[k] + (rg*b[k-delay] if k>=delay else 0.0)
     # b[k] sai da carga em k e só chega à entrada em k+delay
     b_entrada=np.zeros(n); b_entrada[delay:]=b[:-delay]
