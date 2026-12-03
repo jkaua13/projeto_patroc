@@ -855,6 +855,20 @@ def abertura_numerica(n1: float, n2: float) -> float:
     return math.sqrt(n1 * n1 - n2 * n2)
 
 
+def na_para_n2(n1: float, na: float) -> float:
+    """
+    Inverte a abertura numérica para obter o índice da casca:
+        NA = √(n1² − n2²)  ⟹  n2 = √(n1² − NA²)
+    
+    Exige que NA < n1 (caso contrário não há guiamento).
+    """
+    _positivo("índice do núcleo n1", n1)
+    _nao_negativo("abertura numérica NA", na)
+    if na >= n1:
+        raise ValueError(f"NA deve ser menor que n1 (recebido NA = {na:g}, n1 = {n1:g}).")
+    return math.sqrt(n1 * n1 - na * na)
+
+
 def angulo_aceitacao_graus(n1: float, n2: float, n0: float = 1.0) -> float:
     """
     Semi-ângulo de aceitação θa (graus): n0·sen θa = NA.

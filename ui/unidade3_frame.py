@@ -279,18 +279,29 @@ class FibrasOpticas(_CalcU3):
                 Campo("n1", "Índice do núcleo n1", "", "real", "1.4500"),
                 Campo("n2", "Índice da casca n2", "", "real", "1.4444"),
                 Campo("n0", "Índice do meio externo n0", "", "real", "1"),
+                Campo("na_calc", "Calcular n2 a partir de NA (opcional)", "", "real", ""),
                 Campo("a", "Raio do núcleo a", "µm", "real", "4.1"),
                 Campo("lam", "Comprimento de onda λ0", "nm", "real", "1550"),
                 Campo("pin", "Potência de entrada Pin", "dBm", "real", "0"),
                 Campo("alfa", "Atenuação da fibra α", "dB/km", "real", "0.2"),
                 Campo("L", "Comprimento do enlace L", "km", "real", "50"),
             ],
-            {"n1": "1.4500", "n2": "1.4444", "n0": "1", "a": "4.1", "lam": "1550", "pin": "0",
-             "alfa": "0.2", "L": "50"},
+            {"n1": "1.4500", "n2": "1.4444", "n0": "1", "na_calc": "", "a": "4.1",
+             "lam": "1550", "pin": "0", "alfa": "0.2", "L": "50"},
         )
 
     def executar(self, v: dict[str, str]) -> list[Secao]:
-        n1, n2, n0 = (self.real(v, k) for k in ("n1", "n2", "n0"))
+        n1, n0 = self.real(v, "n1"), self.real(v, "n0")
+        # Se o usuário preencher "Calcular n2 a partir de NA", inverte a NA
+        # para obter n2; caso contrário usa o n2 digitado diretamente.
+        na_informada = v.get("na_calc", "").strip()
+        if na_informada:
+            na_alvo = self.real(v, "na_calc")
+            n2 = u3.na_para_n2(n1, na_alvo)
+            origem_n2 = f"calculado a partir de NA = {fmt(na_alvo)}"
+        else:
+            n2 = self.real(v, "n2")
+            origem_n2 = "informado diretamente"
         a_um, lam_nm = self.real(v, "a"), self.real(v, "lam")
         pin, alfa, comp = self.real(v, "pin"), self.real(v, "alfa"), self.real(v, "L")
 
@@ -312,6 +323,7 @@ class FibrasOpticas(_CalcU3):
         ac = fmt_u(theta_a, "°") + ("  (NA ≥ n0: aceita todo o semiespaço)" if na / n0 >= 1 else "")
         return [
             ("1. Óptica geométrica", [
+                ("n2 (casca)", f"{fmt(n2)}  ({origem_n2})"),
                 ("θc = arcsen(n2/n1)", fmt_u(theta_c, "°") + "  (da normal; " + fmt_u(90 - theta_c, "°") + " do eixo)"),
                 ("NA = √(n1² − n2²)", fmt(na)),
                 ("θa = arcsen(NA/n0)", ac),

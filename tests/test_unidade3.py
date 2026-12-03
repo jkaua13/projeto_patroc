@@ -577,6 +577,33 @@ class TestFibras:
         na = u3.abertura_numerica(self.N1, self.N2)
         assert na == pytest.approx(self.N1 * math.cos(math.radians(u3.angulo_critico_graus(self.N1, self.N2))), rel=1e-12)
 
+    def test_inverter_na_para_n2(self):
+        # n2 = √(n1² − NA²): ida e volta deve recuperar o n2 original
+        na = u3.abertura_numerica(self.N1, self.N2)
+        assert u3.na_para_n2(self.N1, na) == pytest.approx(self.N2, rel=1e-12)
+
+    def test_inverter_na_para_n2_exemplo_pratico(self):
+        # Fibra típica: n1 = 1.45, NA = 0.1 → n2 ≈ 1.44655
+        n2 = u3.na_para_n2(1.45, 0.1)
+        assert n2 == pytest.approx(math.sqrt(1.45 ** 2 - 0.1 ** 2), rel=1e-12)
+        assert n2 == pytest.approx(1.44655, abs=1e-5)
+        # O resultado deve satisfazer n1 > n2 (guiamento)
+        assert 1.0 < n2 < 1.45
+
+    def test_na_para_n2_invalido(self):
+        with pytest.raises(ValueError, match="NA deve ser menor que n1"):
+            u3.na_para_n2(1.45, 1.45)
+        with pytest.raises(ValueError, match="NA deve ser menor que n1"):
+            u3.na_para_n2(1.45, 2.0)
+        with pytest.raises(ValueError):
+            u3.na_para_n2(1.45, -0.1)
+        with pytest.raises(ValueError):
+            u3.na_para_n2(0.0, 0.1)
+
+    def test_na_zero_recupera_n1(self):
+        # NA = 0 ⟹ n2 = n1 (sem guiamento, mas matematicamente consistente)
+        assert u3.na_para_n2(1.45, 0.0) == pytest.approx(1.45, rel=1e-12)
+
     def test_delta(self):
         assert u3.diferenca_relativa_indices(self.N1, self.N2) == pytest.approx((self.N1 ** 2 - self.N2 ** 2) / (2 * self.N1 ** 2))
 

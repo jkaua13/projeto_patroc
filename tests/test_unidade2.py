@@ -1,5 +1,8 @@
 import math
 import unittest
+
+import numpy as np
+
 from core import unidade2_calculos as u2
 
 class TestCartaSmith(unittest.TestCase):
@@ -386,6 +389,71 @@ class TestTrajetoriaToco(unittest.TestCase):
                         # arco periférico: comprimento do toco termina na imitância de entrada do toco
                         self.assertAlmostEqual(abs(tr.arco_terminacao[-1] - tr.p_toco_in), 0, places=9)
                         self.assertAlmostEqual(abs(tr.p_centro), 0)
+
+
+class TestTransitoriosExtremos(unittest.TestCase):
+    """Regressão para casos extremos do simulador de transitórios (Unidade 2)."""
+
+    def test_zg_zero_curto_circuito_no_gerador(self):
+        # Zg = 0 → Γg = -1; em regime permanente V = 0 em toda a linha.
+        r = u2.simular_transitorio(50, 0, 100, 1e-6, 1, "degrau", tempo_final_s=40e-6)
+        self.assertAlmostEqual(r.gamma_gerador, -1.0)
+        self.assertAlmostEqual(r.tensao_entrada[-1], 0.0, places=6)
+        self.assertAlmostEqual(r.tensao_carga[-1], 0.0, places=6)
+
+    def test_pulso_curto_menor_que_atraso(self):
+        # Pulso com duração menor que o atraso de ida: a carga vê apenas
+        # a frente incidente atenuada; após o pulso acabar na entrada da
+        # linha (índice ~delay), nada mais chega à carga.
+        tau = 1e-6
+        dur = 0.3 * tau  # T < τ
+        r = u2.simular_transitorio(50, 50, 150, tau, 1, "pulso",
+                                   duracao_s=dur, tempo_final_s=6 * tau)
+        # Em t = τ (índice 100) a frente do pulso acaba de chegar à carga:
+        # V_L = 1 + ΓL = 1.5 × (Z0/(Zg+Z0)) = 1.5 × 0.5 = 0.75
+        self.assertAlmostEqual(r.gamma_carga, 0.5)
+        self.assertAlmostEqual(r.tensao_carga[100], 0.75, places=6)
+        # Muito depois (t > 2τ + dur), todo o pulso já passou: V_L = 0
+        self.assertAlmostEqual(r.tensao_carga[-1], 0.0, places=9)
+        # A entrada também retorna a zero após o pulso e sua reflexão
+        self.assertAlmostEqual(r.tensao_entrada[-1], 0.0, places=9)
+
+    def test_degrau_carga_aberta_reflexao_total(self):
+        # ZL → ∞ (aberto): ΓL = +1. Primeiro platô em V_L = 2·V_inc = 1.
+        # Com Zg = Z0 (Γg = 0), não há re-reflexão: V_L permanece 1.
+        r = u2.simular_transitorio(50, 50, float("inf"), 1e-6, 1, "degrau",
+                                   tempo_final_s=8e-6)
+        self.assertAlmostEqual(r.gamma_carga, 1.0)
+        self.assertAlmostEqual(r.tensao_carga[150], 1.0, places=6)
+        self.assertAlmostEqual(r.tensao_carga[-1], 1.0, places=6)
+        # Na entrada, antes de 2τ só a onda incidente (0.5); depois chega a
+        # reflexão total: V_in = 0.5 + 1.0×0.5 = 1.0
+        self.assertAlmostEqual(r.tensao_entrada[150], 0.5, places=6)
+        self.assertAlmostEqual(r.tensao_entrada[250], 1.0, places=6)
+
+    def test_rampa_carga_aberta(self):
+        # Rampa com ZL aberto: V_L(t) = 2 × V_inc(t - τ), onde
+        # V_inc = amplitude·min(t/rise, 1) · Z0/(Zg+Z0).
+        tau = 1e-6
+        rise = 0.5 * tau
+        amp = 2.0
+        r = u2.simular_transitorio(50, 50, float("inf"), tau, amp, "rampa",
+                                   subida_s=rise, tempo_final_s=5 * tau)
+        self.assertAlmostEqual(r.gamma_carga, 1.0)
+        # Antes de τ a carga ainda não vê nada
+        self.assertAlmostEqual(r.tensao_carga[50], 0.0, places=12)
+        # Em t = τ + rise (índice 150), a rampa incidente já saturou:
+        # V_L = 2 × (amp/2) = amp = 2.0
+        self.assertAlmostEqual(r.tensao_carga[150], amp, places=6)
+        self.assertAlmostEqual(r.tensao_carga[-1], amp, places=6)
+
+    def test_zl_zero_curto_na_carga(self):
+        # ZL = 0 → ΓL = -1: V_L é sempre nulo.
+        r = u2.simular_transitorio(50, 100, 0, 1e-6, 1, "degrau", tempo_final_s=20e-6)
+        self.assertAlmostEqual(r.gamma_carga, -1.0)
+        self.assertTrue(np.allclose(r.tensao_carga, 0.0))
+        # Regime permanente: divisor puro ZL=0 → V_in = 0 também
+        self.assertAlmostEqual(r.tensao_entrada[-1], 0.0, places=6)
 
 
 if __name__=="__main__": unittest.main()
